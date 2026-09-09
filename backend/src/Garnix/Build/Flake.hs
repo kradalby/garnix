@@ -26,7 +26,7 @@ import Garnix.Monad.Async (joinAll, joinAll_, resolve, spawn)
 import Garnix.Prelude
 import Garnix.Supersede (cancellableUntil, cancelledBy, knowBuilds, supersededMessage, watchSupersession)
 import Garnix.Types as Types
-import Garnix.YamlConfig (Action, ExcludeBranches (..), GarnixConfig, IncrementalizeBuildsSection (..), cancelSuperseded, commentOnFailure, flakeDir, incrementalizeBuildsSection)
+import Garnix.YamlConfig (Action, ActionTrigger (..), ExcludeBranches (..), GarnixConfig, IncrementalizeBuildsSection (..), cancelSuperseded, commentOnFailure, flakeDir, incrementalizeBuildsSection, trigger)
 
 runBuildFlake :: (HasCallStack) => Reporter -> BuildKind -> CommitInfo -> Remote -> M ()
 runBuildFlake reporter buildKind commitInfo withCheckout = do
@@ -58,7 +58,8 @@ runBuildFlake reporter buildKind commitInfo withCheckout = do
                 startBuilds
                 initialBuilds <- forM attributes $ setupBuild reporter config commitInfo
                 initialActions <- setupActions reporter commitInfo config
-                knowBuilds (length initialBuilds + length initialActions)
+                -- Success-triggered actions start later and are counted then.
+                knowBuilds (length initialBuilds + length (filter (not . onSuccess) initialActions))
                 DB.setCommitStatus (commitInfo ^. repoInfo . repoId) (commitInfo ^. commit) Evaluated
                 void $ reportBuildEnded startingBuildRunReporter Success startingBuild
                 runBuilds config repoConfig policy metaCheckRun initialBuilds initialActions
@@ -70,61 +71,83 @@ runBuildFlake reporter buildKind commitInfo withCheckout = do
                 DB.setCommitStatus (commitInfo ^. repoInfo . repoId) (commitInfo ^. commit) Evaluated
                 MetaCheck.updateCancelled commitInfo metaCheckRun
   where
+    onSuccess (_, _, a) = a ^. trigger == ActionTriggerSuccess
+
     runBuilds config repoConfig policy metaCheckRun initialBuilds initialActions =
-      withBatchEval repoConfig commitInfo (config ^. flakeDir) (map fst initialBuilds) $ FodCheck.withFodChecker reporter commitInfo $ \fodChecker -> do
-        buildPromises <- forM initialBuilds $ \(initialBuild, runReporter) -> do
-          spawn $ doBuild fodChecker runReporter buildKind (config ^. flakeDir) repoConfig initialBuild
-        actionPromises <- forM initialActions $ \(initialBuild, runReporter, actionConfig) -> do
-          spawn
-            $ buildAndRunAction
-              reporter
-              fodChecker
-              runReporter
-              commitInfo
-              buildKind
-              (config ^. flakeDir)
-              repoConfig
-              initialBuild
-              actionConfig
-        builds <- joinAll buildPromises >>= resolve
-        joinAll_ actionPromises >>= resolve
+      -- Success-triggered actions must not start alongside the builds they
+      -- gate on; they run (or are concluded unrun) only once every build's
+      -- outcome is known.
+      let (successActions, pushActions) = partition onSuccess initialActions
+       in withBatchEval repoConfig commitInfo (config ^. flakeDir) (map fst initialBuilds) $ FodCheck.withFodChecker reporter commitInfo $ \fodChecker -> do
+            let spawnAction (initialBuild, runReporter, actionConfig) =
+                  spawn
+                    $ buildAndRunAction
+                      reporter
+                      fodChecker
+                      runReporter
+                      commitInfo
+                      buildKind
+                      (config ^. flakeDir)
+                      repoConfig
+                      initialBuild
+                      actionConfig
+                -- setupActions already registered each action's app-build
+                -- check. Nothing will build it now, so conclude it here or it
+                -- hangs queued forever. The action's own run check is never
+                -- created, because the action never starts.
+                skipSuccessActions why =
+                  forM_ successActions $ \(_, runReporter, _) -> do
+                    reportLogs runReporter (mkLogLine why)
+                    reportComplete runReporter RunReportStatusCancelled
+            buildPromises <- forM initialBuilds $ \(initialBuild, runReporter) -> do
+              spawn $ doBuild fodChecker runReporter buildKind (config ^. flakeDir) repoConfig initialBuild
+            actionPromises <- forM pushActions spawnAction
+            builds <- joinAll buildPromises >>= resolve
+            joinAll_ actionPromises >>= resolve
 
-        let allBuildsSucceeded = all (\build -> build ^. status == Just Success) builds
+            let allBuildsSucceeded = all (\build -> build ^. status == Just Success) builds
 
-        cancelledBy >>= \case
-          -- The newer commit publishes and deploys, and has the verdict.
-          Just _
-            | allBuildsSucceeded -> MetaCheck.updateSuccess commitInfo metaCheckRun
-            | otherwise -> MetaCheck.updateCancelled commitInfo metaCheckRun
-          Nothing -> do
-            when allBuildsSucceeded $ do
-              Modules.publish reporter config commitInfo
-
-            deployments <- case (commitInfo ^. prFromFork, commitInfo ^. branch) of
-              (Nothing, Just branch') ->
+            cancelledBy >>= \case
+              -- The newer commit publishes and deploys, and has the verdict.
+              Just by -> do
+                skipSuccessActions (supersededMessage by)
                 if allBuildsSucceeded
-                  then rolloutNewServerVersion reporter commitInfo (BranchDeployment branch')
-                  else pure []
-              (Just _, Nothing) -> do
-                -- A fork PR's code would run on a guest holding this repo's
-                -- deploy key, so it never gets one.
-                log Notice "PR is from a fork; not deploying servers"
-                pure []
-              _ -> do
-                log Critical "Commit has neither, or both, of a branch and a fork; not deploying servers"
-                pure []
+                  then MetaCheck.updateSuccess commitInfo metaCheckRun
+                  else MetaCheck.updateCancelled commitInfo metaCheckRun
+              Nothing -> do
+                if allBuildsSucceeded
+                  then do
+                    knowBuilds (length successActions)
+                    successPromises <- forM successActions spawnAction
+                    Modules.publish reporter config commitInfo
+                    joinAll_ successPromises >>= resolve
+                  else skipSuccessActions "Not run: not all builds succeeded."
 
-            let allDeploymentsSucceeded =
-                  all
-                    ( \server ->
-                        isJust (_serverInfoReadyAt server)
-                          && isNothing (_serverInfoEndedAt server)
-                    )
-                    deployments
+                deployments <- case (commitInfo ^. prFromFork, commitInfo ^. branch) of
+                  (Nothing, Just branch') ->
+                    if allBuildsSucceeded
+                      then rolloutNewServerVersion reporter commitInfo (BranchDeployment branch')
+                      else pure []
+                  (Just _, Nothing) -> do
+                    -- A fork PR's code would run on a guest holding this repo's
+                    -- deploy key, so it never gets one.
+                    log Notice "PR is from a fork; not deploying servers"
+                    pure []
+                  _ -> do
+                    log Critical "Commit has neither, or both, of a branch and a fork; not deploying servers"
+                    pure []
 
-            if allBuildsSucceeded && allDeploymentsSucceeded
-              then MetaCheck.updateSuccess commitInfo metaCheckRun
-              else MetaCheck.updateFail policy commitInfo metaCheckRun Nothing
+                let allDeploymentsSucceeded =
+                      all
+                        ( \server ->
+                            isJust (_serverInfoReadyAt server)
+                              && isNothing (_serverInfoEndedAt server)
+                        )
+                        deployments
+
+                if allBuildsSucceeded && allDeploymentsSucceeded
+                  then MetaCheck.updateSuccess commitInfo metaCheckRun
+                  else MetaCheck.updateFail policy commitInfo metaCheckRun Nothing
 
 attributesToBuild :: CommitInfo -> GarnixConfig -> M [Attribute]
 attributesToBuild commitInfo config = do
