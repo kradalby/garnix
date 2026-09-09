@@ -279,6 +279,7 @@ withTestEnvironment tempDir action = withTempDirectory "/dev/shm" "garnix-drv-ro
                   githubClientSecret = "github-client-secret",
                   githubClientId = "github-client-id",
                   adminGithubLogin = Nothing,
+                  allowedBuildOwners = Nothing,
                   buildLogsReportingPort = Nothing,
                   workingDir = tempDir,
                   nixXdgCacheDir = Nothing,
