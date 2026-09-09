@@ -160,6 +160,11 @@ handleRerun ev = do
 
 assertIsAllowedToBuild :: RepoId -> M ()
 assertIsAllowedToBuild repo = do
+  -- Self-hosted owner allowlist, checked before the denylist: when
+  -- GARNIX_ALLOWED_OWNERS is set only those owners may build. It names
+  -- owners on any forge.
+  allowed <- view #allowedBuildOwners
+  unless (isAllowedOwner allowed (_repoIdRepoUser repo)) $ throw IsDeniedAccess
   isDenied <- DB.isDenylisted repo
   when isDenied $ do
     throw IsDeniedAccess
