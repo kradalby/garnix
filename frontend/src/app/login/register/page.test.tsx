@@ -3,11 +3,17 @@ enableFetchMocks();
 
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { goTo } from "@/utils/navigate";
 import { Err, Ok } from "@/services";
 import Page from "./page";
 import { registerView } from "./register";
+
+// Next passes a page its search params as a promise; act lets it resolve.
+const renderPage = (searchParams: Record<string, string>) =>
+  act(async () => {
+    render(<Page searchParams={Promise.resolve(searchParams)} />);
+  });
 
 jest.mock("../../../utils/navigate", () => ({ goTo: jest.fn() }));
 const replace = jest.fn();
@@ -41,9 +47,7 @@ beforeEach(() => {
 });
 
 const renderForm = async (searchParams: Record<string, string> = {}) => {
-  render(
-    <Page searchParams={{ url: "https://git.acme.com", ...searchParams }} />,
-  );
+  await renderPage({ url: "https://git.acme.com", ...searchParams });
   expect(await screen.findByTestId("redirect-uri")).toHaveTextContent(callback);
 };
 
@@ -99,8 +103,8 @@ describe("registering a forge", () => {
     );
   });
 
-  it("sends whoever opens it without a forge to the login page", () => {
-    render(<Page searchParams={{}} />);
+  it("sends whoever opens it without a forge to the login page", async () => {
+    await renderPage({});
     expect(replace).toHaveBeenCalledWith("/login");
     expect(screen.queryByText("Register and log in")).toBeNull();
   });
@@ -120,8 +124,8 @@ describe("registering a forge", () => {
     expect(goTo).toHaveBeenCalledWith("https://git.acme.com/authorize");
   });
 
-  it("sends whoever opens it from the account without a forge back there", () => {
-    render(<Page searchParams={{ from: "account" }} />);
+  it("sends whoever opens it from the account without a forge back there", async () => {
+    await renderPage({ from: "account" });
     expect(replace).toHaveBeenCalledWith("/account");
   });
 
@@ -137,7 +141,7 @@ describe("registering a forge", () => {
       status: 200,
       body: JSON.stringify({ login: "https://git.acme.com/authorize" }),
     };
-    render(<Page searchParams={{ url: "https://git.acme.com" }} />);
+    await renderPage({ url: "https://git.acme.com" });
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
     expect(goTo).not.toHaveBeenCalled();
   });
@@ -149,7 +153,7 @@ describe("registering a forge", () => {
         message: "Bad Request: only https URLs can be registered",
       }),
     };
-    render(<Page searchParams={{ url: "http://git.acme.com" }} />);
+    await renderPage({ url: "http://git.acme.com" });
     expect(await screen.findByTestId("register-error")).toHaveTextContent(
       /^only https URLs can be registered$/,
     );

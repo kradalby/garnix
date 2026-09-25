@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { use, useState } from "react";
 import { Text } from "@/components/text";
 import { Button } from "@/components/button";
 import { TextInput } from "@/components/input";
@@ -17,11 +17,11 @@ import { followStartAnswer } from "./register/register";
 import styles from "./styles.module.css";
 
 type PageProps = {
-  searchParams: Record<string, string>;
+  searchParams: Promise<Record<string, string>>;
 };
 
 const Page = (props: PageProps) => {
-  const page = props.searchParams.page || null;
+  const page = use(props.searchParams).page || null;
   const router = useRouter();
   const forges = useLoading(getForges);
   const [url, setUrl] = useState("");

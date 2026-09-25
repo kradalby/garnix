@@ -3,9 +3,15 @@ enableFetchMocks();
 
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { goTo } from "@/utils/navigate";
 import Page from "./page";
+
+// Next passes a page its search params as a promise; act lets it resolve.
+const renderPage = (searchParams: Record<string, string>) =>
+  act(async () => {
+    render(<Page searchParams={Promise.resolve(searchParams)} />);
+  });
 
 const push = jest.fn();
 jest.mock("next/navigation", () => ({
@@ -70,12 +76,12 @@ beforeEach(() => {
   });
 });
 
-const renderPage = () => render(<Page searchParams={{ page: "/account" }} />);
+const renderLogin = () => renderPage({ page: "/account" });
 
 describe("login page", () => {
   it("offers every active forge, and logs in through the chosen one", async () => {
     const user = userEvent.setup();
-    renderPage();
+    await renderLogin();
     expect(await screen.findByText("Log in with GitHub")).toBeInTheDocument();
     expect(screen.queryByText("Log in with git.old")).toBeNull();
     await user.click(screen.getByText("Log in with gitea.com"));
@@ -89,7 +95,7 @@ describe("login page", () => {
       status: 200,
       body: JSON.stringify({ login: "https://git.acme.com/authorize" }),
     };
-    renderPage();
+    await renderLogin();
     await user.type(
       screen.getByLabelText("Gitea/Forgejo URL"),
       "https://git.acme.com",
@@ -112,7 +118,7 @@ describe("login page", () => {
         },
       }),
     };
-    renderPage();
+    await renderLogin();
     await user.type(
       screen.getByLabelText("Gitea/Forgejo URL"),
       "https://git.acme.com",
@@ -131,7 +137,7 @@ describe("login page", () => {
     const user = userEvent.setup();
     // Left by a connect that never came back.
     window.localStorage.setItem("login-target-page", "/account");
-    render(<Page searchParams={{}} />);
+    await renderPage({});
     await user.click(await screen.findByText("Log in with gitea.com"));
     expect(goTo).toHaveBeenCalledWith("https://gitea.com/authorize");
     expect(window.localStorage.getItem("login-target-page")).toBe("/");
@@ -145,7 +151,7 @@ describe("login page", () => {
         message: "Bad Request: only https URLs can be registered",
       }),
     };
-    renderPage();
+    await renderLogin();
     await user.type(
       screen.getByLabelText("Gitea/Forgejo URL"),
       "http://git.acme.com",

@@ -23,6 +23,8 @@ const nextConfig = {
       permanent: false,
     },
   ],
+  // ESM-only; lets next/jest transform it for the CommonJS test runtime.
+  transpilePackages: ["marked"],
   rewrites: () => {
     if (process.env.GARNIX_SERVER_ORIGIN != null) {
       return [
