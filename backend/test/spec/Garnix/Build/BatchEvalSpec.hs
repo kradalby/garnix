@@ -109,8 +109,7 @@ spec = do
       workingDir <- view #workingDir
       nixConfig <- view #userNixConfig
       StdoutTrimmed drv <-
-        (>>= run)
-          $ cmd "nix"
+        cmd "nix"
           & addArgs ["eval", "--raw", cs workingDir <> "#" <> attribute' <> ".drvPath" :: Text]
           & addNixConfigEnvironment nixConfig
           & setWorkingDir workingDir

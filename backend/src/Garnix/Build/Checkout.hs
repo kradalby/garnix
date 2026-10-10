@@ -87,8 +87,7 @@ prefetchInput gitConfig locked = do
   let expression = "(builtins.fetchTree (builtins.fromJSON (builtins.getEnv \"GARNIX_LOCKED_INPUT\"))).outPath" :: Text
       arguments = ["eval", "--impure", "--raw", "--expr", expression]
   (exitCode, StdoutTrimmed stdout, StderrRaw stderr) <-
-    (>>= run)
-      $ cmd "nix"
+    cmd "nix"
       & addArgs arguments
       & modifyEnvVar "GARNIX_LOCKED_INPUT" (const $ Just $ cs $ Aeson.encode locked)
       & flip (foldl' (\c (name, value) -> modifyEnvVar (cs name) (const $ Just $ cs value) c)) (gitConfigEnv gitConfig)

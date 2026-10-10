@@ -725,8 +725,7 @@ privateInputsSpec = do
       nixConfig <- view #userNixConfig
       curDir <- view #workingDir
       (exitCode, StdoutTrimmed out, StderrRaw err') <-
-        (>>= run)
-          $ cmd "nix"
+        cmd "nix"
           & addArgs ["eval", "--raw", ".#" <> attribute]
           & nixConfDefaults
           & addNixConfigEnvironment nixConfig
