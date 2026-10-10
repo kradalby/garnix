@@ -316,8 +316,7 @@ requisites drvs = do
   nixConfig <- view #userNixConfig
   workingDir <- view #workingDir
   (exitCode, StdoutRaw stdout, StderrRaw stderr) <-
-    (>>= run)
-      $ cmd "nix-store"
+    cmd "nix-store"
       & addArgs (["--query", "--requisites"] <> map (cs @_ @Text) drvs)
       & addNixConfigEnvironment nixConfig
       & setWorkingDir workingDir

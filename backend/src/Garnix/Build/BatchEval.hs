@@ -152,8 +152,7 @@ lockedFlakeUrl flakeDir = do
   nixConfig <- view #userNixConfig
   workingDir <- view #workingDir
   (exitCode, StdoutRaw stdout, StderrRaw stderr) <-
-    (>>= run)
-      $ cmd "nix"
+    cmd "nix"
       & addArgs ["flake", "metadata", "--json", flakeDir]
       & addNixConfigEnvironment nixConfig
       & setWorkingDir workingDir
@@ -236,8 +235,7 @@ runEvalJobs repoConfig gcRootsDir workers workerMemory = mockable #evalJobsMock 
   workingDir <- view #workingDir
   let maxEvalMemory' = toBytes (repoConfig ^. maxEvalMemory)
   (exitCode, StdoutRaw stdout, StderrRaw stderr) <-
-    (>>= run)
-      $ cmd "prlimit"
+    cmd "prlimit"
       & addArgs
         [ "--as=" <> show maxEvalMemory',
           "nix-eval-jobs",

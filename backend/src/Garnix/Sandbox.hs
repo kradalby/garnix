@@ -1,5 +1,6 @@
 module Garnix.Sandbox (inNixSandbox, inNixSandboxWithHomeNetrc, SandboxAccessType (..)) where
 
+import Control.Concurrent.Async.Lifted (wait, withAsyncBound)
 import Cradle
 import Cradle.ProcessConfiguration
 import Data.List
@@ -10,18 +11,23 @@ import Garnix.Types (NetRcFile (..))
 import System.Directory (createDirectoryIfMissing, getCurrentDirectory)
 import System.Environment (getEnv)
 
--- A sandbox appropriate for nix commands.
-inNixSandbox :: [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M ProcessConfiguration
+-- | Run a command in a sandbox appropriate for nix commands.
+--
+-- bwrap's @--die-with-parent@ fires when the OS thread that forked it exits, not
+-- when this process does (prctl(2), PR_SET_PDEATHSIG), and the threaded RTS
+-- retires surplus worker threads whenever it likes. Forking from a bound thread
+-- that lives until the sandbox exits keeps the RTS from SIGKILLing it mid-run.
+inNixSandbox :: (Output o) => [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M o
 inNixSandbox = nixSandbox False
 
 -- | 'inNixSandbox', also offering nix's netrc file as @~/.netrc@. Nix fetches
 -- @git@ inputs by running git, which ignores nix's netrc-file but reads
 -- @~/.netrc@. Only for fetching private inputs before evaluation: the netrc
 -- file's credentials must not reach a git that @flake.nix@ can point anywhere.
-inNixSandboxWithHomeNetrc :: [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M ProcessConfiguration
+inNixSandboxWithHomeNetrc :: (Output o) => [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M o
 inNixSandboxWithHomeNetrc = nixSandbox True
 
-nixSandbox :: Bool -> [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M ProcessConfiguration
+nixSandbox :: (Output o) => Bool -> [(FilePath, SandboxAccessType)] -> Maybe FilePath -> M ProcessConfiguration -> M o
 nixSandbox withHomeNetrc extraSandboxPaths xdgCacheHome procConfigM = do
   procConfig <- procConfigM
   path <- liftIO $ getEnv "PATH"
@@ -40,11 +46,8 @@ nixSandbox withHomeNetrc extraSandboxPaths xdgCacheHome procConfigM = do
           then concatMap (\(file, _) -> ["--ro-bind", file, sandboxHome </> ".netrc"]) netrcFile
           else []
   let oldCommand = executable procConfig : arguments procConfig
-  pure
-    $ procConfig
-      { executable = "bwrap",
-        arguments = args <> homeNetrc <> oldCommand
-      }
+      sandboxed = procConfig {executable = "bwrap", arguments = args <> homeNetrc <> oldCommand}
+  withAsyncBound (run sandboxed) wait
 
 -- | The home directory of the sandboxed process.
 sandboxHome :: FilePath
