@@ -3,12 +3,14 @@ module Garnix.API.Modules
     modulesAPI,
     -- exported for testing:
     commitAndPush,
+    moduleBranchName,
   )
 where
 
 import Control.Lens
 import Data.ByteString (ByteString)
 import Data.Row
+import Data.Text qualified as T
 import Garnix.Build qualified as Build
 import Garnix.Build.Checkout qualified as Checkout
 import Garnix.Build.Module qualified as Build.Module
@@ -99,7 +101,7 @@ createPullRequest login' = do
       commitInfo <- Build.Module.getCommitInfo login' repoAndModuleValues
       withSpan commitInfo $ do
         let baseBranch = maybe (Branch "main") identity $ commitInfo ^. branch
-        newBranch <- Branch . ("garnix-modules-" <>) <$> randomBase64 8
+        newBranch <- moduleBranchName <$> randomBase64 8
 
         pushNewBranch repoAndModuleValues commitInfo baseBranch newBranch
 
@@ -130,6 +132,9 @@ commitAndPush commitInfo newBranch = do
   SubProcess.runGitProcess ["checkout", "-b", getBranch newBranch]
   SubProcess.runGitProcess ["commit", "-am", "Add garnix modules."]
   SubProcess.runGitProcess ["push", realRemoteUrl remoteUrl, getBranch newBranch]
+
+moduleBranchName :: Text -> Branch
+moduleBranchName = Branch . ("garnix-modules-" <>) . T.replace "/" "_"
 
 getFlake :: ForgeLogin -> M (Headers '[Header "Content-Disposition" Text] ByteString)
 getFlake login' = do
