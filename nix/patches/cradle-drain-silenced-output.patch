@@ -1,0 +1,38 @@
+diff --git a/src/Cradle/ProcessConfiguration.hs b/src/Cradle/ProcessConfiguration.hs
+index 4d3f72b..1e1fa21 100644
+--- a/src/Cradle/ProcessConfiguration.hs
++++ b/src/Cradle/ProcessConfiguration.hs
+@@ -164,7 +164,6 @@ outputStreamHandler config =
+           mvar <- newEmptyMVar
+           _ <- forkIO $ hGetContents handle >>= putMVar mvar
+           return $ Just <$> readMVar mvar
+-        OutputStreamConfig False (Just []) -> expectHandle $ \_handle -> return $ return Nothing
+         OutputStreamConfig False (Just [_sink]) -> expectNoHandle $ return $ return Nothing
+         OutputStreamConfig False (Just sinks) -> expectHandle $ \handle -> do
+           mvar <- newEmptyMVar
+diff --git a/test/CradleSpec.hs b/test/CradleSpec.hs
+index 9d4d04e..7cee60d 100644
+--- a/test/CradleSpec.hs
++++ b/test/CradleSpec.hs
+@@ -145,6 +145,10 @@ spec = do
+         output <- hCapture_ [stdout] $ run_ $ cmd "./exe" & silenceStdout
+         output `shouldBe` ""
+ 
++      it "does not block a process that fills the silenced stdout pipe" $ do
++        writePythonScript "exe" "sys.stdout.write('x' * 1048576)"
++        run_ $ cmd "./exe" & silenceStdout
++
+       it "does not relay stdout when it's captured (by default)" $ do
+         writePythonScript "exe" "print('foo')"
+         output <- capture_ $ do
+@@ -250,6 +254,10 @@ spec = do
+         output <- hCapture_ [stderr] $ run_ $ cmd "./exe" & silenceStderr
+         output `shouldBe` ""
+ 
++      it "does not block a process that fills the silenced stderr pipe" $ do
++        writePythonScript "exe" "sys.stderr.write('x' * 1048576)"
++        run_ $ cmd "./exe" & silenceStderr
++
+       it "does not relay stderr when it's captured (by default)" $ do
+         writePythonScript "exe" "print('foo', file=sys.stderr)"
+         output <- hCapture_ [stderr] $ do
