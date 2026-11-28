@@ -91,7 +91,11 @@
                   github-app = prev.callPackage ./nix/packages/github-app.nix { };
                   github-webhooks = prev.callPackage ./nix/packages/github-webhooks.nix { };
                   oauth2-simple = prev.callPackage ./nix/packages/oauth2-simple.nix { };
-                  cradle = cradle.lib.${outerPrev.stdenv.hostPlatform.system}.mkCradle final;
+                  # Silenced output went to a pipe nobody read: a child that
+                  # filled it blocked forever. Drop once garnix-io/cradle drains it.
+                  cradle = appendPatch (cradle.lib.${outerPrev.stdenv.hostPlatform.system}.mkCradle
+                    final
+                  ) ./nix/patches/cradle-drain-silenced-output.patch;
                   garnix =
                     (disableLibraryProfiling (
                       disableExecutableProfiling (final.callPackage ./nix/packages/garnix.nix { })
