@@ -88,18 +88,23 @@ in
         type = lib.types.package;
         default = lib.addMetaAttrs { mainProgram = "fluent-bit"; } (
           pkgs.fluent-bit.overrideAttrs (prevAttrs: {
-            patches = (prevAttrs.patches or [ ]) ++ [
-              (pkgs.fetchpatch {
-                name = "fix-fluentd-systemd-journal-cursor.diff";
-                url = "https://github.com/fluent/fluent-bit/pull/8396.diff";
-                hash = "sha256-CmDb+HwF3zJmOuV1AbWuCwnX0CNjB0a5QiexPpvp/RY=";
-              })
-              (pkgs.fetchpatch {
-                name = "fix-downstream-conn-teardown-uaf.diff";
-                url = "https://github.com/fluent/fluent-bit/pull/12044.diff";
-                hash = "sha256-SQ2Jkk1HJ8vlqBJ3qSZDXVT/HMTAPjZJuDEKDN5Jq0M=";
-              })
-            ];
+            patches =
+              (prevAttrs.patches or [ ])
+              ++ [
+                (pkgs.fetchpatch {
+                  name = "fix-fluentd-systemd-journal-cursor.diff";
+                  url = "https://github.com/fluent/fluent-bit/pull/8396.diff";
+                  hash = "sha256-CmDb+HwF3zJmOuV1AbWuCwnX0CNjB0a5QiexPpvp/RY=";
+                })
+              ]
+              # Merged upstream in 5.1.0 (NixOS 26.11 ships 5.1.x).
+              ++ lib.optional (lib.versionOlder prevAttrs.version "5.1.0") (
+                pkgs.fetchpatch {
+                  name = "fix-downstream-conn-teardown-uaf.diff";
+                  url = "https://github.com/fluent/fluent-bit/pull/12044.diff";
+                  hash = "sha256-SQ2Jkk1HJ8vlqBJ3qSZDXVT/HMTAPjZJuDEKDN5Jq0M=";
+                }
+              );
           })
         );
       };
