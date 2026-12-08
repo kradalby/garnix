@@ -1,5 +1,6 @@
 {
   config,
+  options,
   lib,
   pkgs,
   flakeInputs,
@@ -839,9 +840,22 @@ in
       };
     };
 
-    services.journald.extraConfig = ''
-      SystemMaxUse=100G
-      SystemMaxFiles=1000
-    '';
+    # NixOS 26.11 replaced journald.extraConfig with settings.Journal; the
+    # pinned nixpkgs predates it.
+    services.journald =
+      if options.services.journald ? settings then
+        {
+          settings.Journal = {
+            SystemMaxUse = "100G";
+            SystemMaxFiles = 1000;
+          };
+        }
+      else
+        {
+          extraConfig = ''
+            SystemMaxUse=100G
+            SystemMaxFiles=1000
+          '';
+        };
   };
 }
