@@ -30,7 +30,6 @@ in
       recommendedGzipSettings = true;
       proxyTimeout = "600s";
       appendConfig = ''
-        worker_processes auto;
         worker_rlimit_nofile 2048;
       '';
       eventsConfig = ''
