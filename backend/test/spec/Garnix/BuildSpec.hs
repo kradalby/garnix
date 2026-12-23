@@ -21,7 +21,6 @@ import GHC.IO.Unsafe (unsafePerformIO)
 import Garnix.API.Builds
 import Garnix.API.Cache (nixCacheInfo)
 import Garnix.Build (buildFlake)
-import Garnix.Build.Types (derivation)
 import Garnix.BuildLogs.Types (LogLine (LogLine))
 import Garnix.DB qualified as DB
 import Garnix.Duration
@@ -532,8 +531,9 @@ spec = do
                   }
                 |]
             tryDeleting (_, _, evalResult, _) = do
-              let pathStr = Nix.getStorePath $ Nix.getDrvPath $ derivation evalResult
-              (_exitCode :: ExitCode, StderrRaw err, StdoutTrimmed _out) <- run $ cmd "nix" & addArgs ["store", "delete", pathStr, "--extra-experimental-features", "nix-command flakes"]
+              -- Not the derivation: Nix 2.36 deletes one that is named even while its output is rooted.
+              let paths = map Nix.getStorePath $ evalResult ^.. #toUpload . each
+              (_exitCode :: ExitCode, StderrRaw err, StdoutTrimmed _out) <- run $ cmd "nix" & addArgs (["store", "delete"] <> paths <> ["--extra-experimental-features", "nix-command flakes"])
               liftIO $ putMVar mvar (show err)
         GH.withFakeGithubInterface $ \ghState -> withMock #s3CacheUploadMock tryDeleting
           $ GH.withLocalRepo ghState "owner" "repo" identity defaultCommitInfo (GH.simpleSetup flake)
