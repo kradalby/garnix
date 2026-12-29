@@ -10,6 +10,7 @@ import Data.Yaml (decodeThrow)
 import Data.Yaml.TH (yamlQQ)
 import Garnix.Monad
 import Garnix.Monad.Async (joinAll_, resolve, spawn)
+import Garnix.Orchestrator (handleCommit)
 import Garnix.Prelude
 import Garnix.TestHelpers
 import Garnix.TestHelpers.Monad
@@ -51,6 +52,22 @@ spec = around_ silence $ do
       it "matches regardless of the casing on either side" $ do
         isAllowedOwner (parseAllowedOwners (Just "KraDalby")) "kradalby" `shouldBe` True
         isAllowedOwner (parseAllowedOwners (Just "kradalby")) "KraDalby" `shouldBe` True
+
+  describe "building private repositories only" $ do
+    -- Without a branch an allowed commit is skipped, so nothing is built here.
+    let push privateOnly public =
+          local (#privateReposOnly .~ privateOnly)
+            $ void
+            $ handleCommit mempty False
+            $ defaultCommitInfo
+            & (branch .~ Nothing)
+            & (repoPublicity .~ RepoIsPublic public)
+
+    it "refuses a public repository" $ push True True `shouldThrow` IsDeniedAccess
+
+    it "allows a private repository" $ runTestM $ push True False `shouldReturnM` ()
+
+    it "allows a public repository when it is off" $ runTestM $ push False True `shouldReturnM` ()
 
   describe "<?>" $ do
     modifyMaxSuccess (const 5) $ do

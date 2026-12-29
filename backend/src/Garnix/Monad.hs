@@ -107,6 +107,9 @@ data Env = Env
     -- | Self-hosted owner allowlist. Nothing = allow all (upstream default);
     -- Just os = only these GitHub owners may build (GARNIX_ALLOWED_OWNERS).
     allowedBuildOwners :: Maybe [GhLogin],
+    -- | Refuse to build public repositories (GARNIX_PRIVATE_REPOS_ONLY), for an
+    -- instance that leaves those to another CI.
+    privateReposOnly :: Bool,
     buildLogsReportingPort :: Maybe Int,
     -- | The GitHub App API. Only the GitHub 'Forge' and the GitHub-specific
     -- account pages use it; everything else goes through 'forges'.
