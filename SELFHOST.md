@@ -100,6 +100,8 @@ unit:
 systemd.services.garnixServer.serviceConfig.Environment = [
   # Only these owners may build. Unset/empty = allow all.
   "GARNIX_ALLOWED_OWNERS=kradalby,myorg"
+  # Refuse public repositories. Off by default.
+  "GARNIX_PRIVATE_REPOS_ONLY=true"
   # Replaces the built-in default build set for repos with no garnix.yaml.
   "GARNIX_DEFAULT_CONFIG=/etc/garnix/default.yaml"
   # Concurrency caps. Defaults: build 50, eval 50, s3 upload 100, fod check 20.

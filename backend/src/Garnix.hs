@@ -324,6 +324,7 @@ withEnv testFeatures buildLogsDir buildLogsReportingPort action = do
     lookupOptionalSecret "GITHUB_ACCESS_TOKEN" (secretFile "github_access_token")
       <&> maybe defaultNixConfig (\token -> githubAccessTokenNixConfig (GhToken token) <> defaultNixConfig)
   allowedBuildOwners <- parseAllowedOwners . fmap cs <$> lookupEnv "GARNIX_ALLOWED_OWNERS"
+  privateReposOnly <- lookupEnvBool "GARNIX_PRIVATE_REPOS_ONLY" False
   s3CacheEnabled <-
     lookupEnv "S3_CACHE_ENABLED" <&> \case
       Just v | T.toLower (cs v) == "false" -> False
@@ -521,6 +522,7 @@ withEnv testFeatures buildLogsDir buildLogsReportingPort action = do
               githubClientId = ghClientId,
               adminGithubLogin = adminGhLogin,
               allowedBuildOwners = allowedBuildOwners,
+              privateReposOnly = privateReposOnly,
               buildLogsReportingPort = buildLogsReportingPort,
               workingDir = curDir,
               nixXdgCacheDir = Nothing,

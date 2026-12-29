@@ -63,7 +63,7 @@ data RerunEvent = RerunEvent
 
 handlePullRequest :: (HasCallStack) => Reporter -> CommitInfo -> GhPullRequestId -> M (Promise ())
 handlePullRequest reporter commitInfo prId = do
-  assertIsAllowedToBuild (commitInfo ^. repoInfo . repoId)
+  assertIsAllowedToBuild commitInfo
 
   withSpan commitInfo $ spawn $ do
     -- A PR from a fork has no branch on the base repo, so nothing has built it
@@ -84,7 +84,7 @@ handlePullRequest reporter commitInfo prId = do
 handleCommit :: (HasCallStack) => Reporter -> Bool -> CommitInfo -> M (Promise ())
 handleCommit reporter allowDuplicateRun commitInfo = do
   withSpan commitInfo $ do
-    assertIsAllowedToBuild (commitInfo ^. repoInfo . repoId)
+    assertIsAllowedToBuild commitInfo
     pushResult <- case commitInfo ^. branch of
       Nothing -> do
         log Informational "handleCommit: CommitInfo is missing branch. Not registering push"
@@ -155,16 +155,19 @@ handleRerun ev = do
               _commitInfoCommit = build' ^. gitCommit
             }
     let reporter = openSearchReporter <> mkGithubReporter (commitInfo ^. repoInfo) (commitInfo ^. commit)
-    assertIsAllowedToBuild (commitInfo ^. repoInfo . repoId)
+    assertIsAllowedToBuild commitInfo
     withSpan commitInfo $ rerunBuild reporter build' commitInfo
 
-assertIsAllowedToBuild :: RepoId -> M ()
-assertIsAllowedToBuild repo = do
+assertIsAllowedToBuild :: CommitInfo -> M ()
+assertIsAllowedToBuild commitInfo = do
+  let repo = commitInfo ^. repoInfo . repoId
   -- Self-hosted owner allowlist, checked before the denylist: when
   -- GARNIX_ALLOWED_OWNERS is set only those owners may build. It names
   -- owners on any forge.
   allowed <- view #allowedBuildOwners
   unless (isAllowedOwner allowed (_repoIdRepoUser repo)) $ throw IsDeniedAccess
+  privateOnly <- view #privateReposOnly
+  when (privateOnly && isRepoPublic (commitInfo ^. repoPublicity)) $ throw IsDeniedAccess
   isDenied <- DB.isDenylisted repo
   when isDenied $ do
     throw IsDeniedAccess
